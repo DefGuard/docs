@@ -83,6 +83,7 @@
 * [Static IP assignment](features/static-ip-assignment.md)
 * [Certificate management](features/certificate-management.md)
 * [Device posture verification](features/device-posture-verification.md)
+* [Device attestation and verification (alpha)](features/device-attestation-and-verification.md)
 * [Managing Defguard via CLI](features/managing-defguard-via-cli.md)
 * [User management](features/user-management.md)
 
@@ -133,6 +134,7 @@
   * [Using Multi-Factor Authentication (MFA)](using-defguard-for-end-users/desktop-client/using-multi-factor-authentication-mfa.md)
   * [Configuring MFA methods in the Desktop Client](using-defguard-for-end-users/desktop-client/configuring-mfa-methods.md)
   * [Using a FIDO2 Security Key as MFA method in the Desktop Client](using-defguard-for-end-users/desktop-client/using-a-security-key-fido2.md)
+  * [Verifying your device (alpha)](using-defguard-for-end-users/desktop-client/verifying-your-device.md)
   * [MTU Setting](using-defguard-for-end-users/desktop-client/mtu-setting.md)
   * [Command-line (defguard-client)](using-defguard-for-end-users/desktop-client/command-line-defguard-cli.md)
   * [Nightly builds](using-defguard-for-end-users/desktop-client/nightly-builds.md)
