@@ -57,6 +57,7 @@
   * [Aliases and Destinations](features/firewall/aliases-and-destinations.md)
   * [Troubleshooting](features/firewall/troubleshooting.md)
   * [Implementation Details](features/firewall/firewall-internals.md)
+* [Connection monitoring (alpha)](features/connection-monitoring.md)
 * [Network devices](features/network-devices/README.md)
   * [Preshared keys for network devices](features/network-devices/preshared-keys.md)
 * [Activity & Audit logs](features/activity-log/README.md)

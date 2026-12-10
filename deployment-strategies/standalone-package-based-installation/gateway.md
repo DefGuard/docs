@@ -125,6 +125,13 @@ syslog_socket = "/var/run/log"
 # Optional: seconds to wait after losing the Defguard Core connection
 # before tearing down the interface (0 = tear down immediately)
 #core_disconnect_grace_period = 30
+
+# Optional: send the connections seen by the firewall to Defguard Core
+# (Linux, FreeBSD and macOS). Requires firewall management.
+#connection_monitor = true
+
+# Optional: pflog interface for connection monitoring (FreeBSD and macOS)
+#pflog_ifname = "pflog0"
 ```
 
 ## Service

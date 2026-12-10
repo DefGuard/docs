@@ -2,6 +2,8 @@
 
 The Activity Log provides a comprehensive view of user interactions within your Defguard instance. This allows you to monitor user behaviour, troubleshoot issues, and maintain an audit trail of important activities.
 
+The Activity Log does not record the network connections that go through the VPN. To see them, use [Connection monitoring](../connection-monitoring.md).
+
 ## Viewing Activity log events
 
 Activity log is available as a dedicated page in Defguard core Web UI that's used to manage your instance.

@@ -15,6 +15,8 @@ On FreeBSD, NetBSD, and macOS machines, Defguard Gateway uses Packet Filter (PF)
 
 Defguard's Firewall module (also known as ACL - Access Control List) lets administrators control which users, groups, and devices can reach specific network resources over VPN. Rules are centrally managed in Core and pushed to gateways automatically.
 
+To see which connections your rules allow and block, see [Connection monitoring](../connection-monitoring.md).
+
 ### What is the Firewall
 
 Firewall rules define access to network resources for VPN-connected users and devices. Each rule answers a single question: _**who is allowed to access this destination?**_
