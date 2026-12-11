@@ -16,12 +16,12 @@ Connection monitoring shows the network connections that go through your VPN Gat
 
 ## Overview
 
-Each Gateway watches the traffic on its WireGuard interface with its firewall: nftables on Linux, Packet Filter (PF) on FreeBSD and macOS. At the end of each stats period (30 seconds by default), the Gateway sends the connections it saw to Defguard Core. Core finds the VPN device that has the address of each connection, and stores the connection. You see the connections on the **Connection Monitoring** page, in the **Connection Log** table.
+Each Gateway watches the traffic on its WireGuard interface with its firewall: nftables on Linux, Packet Filter (PF) on FreeBSD. At the end of each stats period (30 seconds by default), the Gateway sends the connections it saw to Defguard Core. Core finds the VPN device that has the address of each connection, and stores the connection. You see the connections on the **Connection Monitoring** page, in the **Connection Log** table.
 
 - A **blocked** connection is reported when the firewall drops its first packet.
 - An **allowed** connection is reported after it ends, together with the data it transferred. A long connection, for example an SSH session that stays open all day, shows in the log only after it closes. If the Gateway restarts while a connection is open, that connection is not reported.
   - On Linux, a closed connection can show some time after it ends, because the kernel removes finished connections with a delay.
-  - On FreeBSD and macOS, the Gateway checks the open connections every 5 seconds. The data counts come from the last check, so the data of the last seconds of a connection is not counted.
+  - On FreeBSD, the Gateway checks the open connections every 5 seconds. The data counts come from the last check, so the data of the last seconds of a connection is not counted.
 
 The Gateway merges similar connections from one stats period into one row. Similar connections have the same direction, status, protocol, source, destination, destination port and firewall rule. The **Count** column shows how many connections a row holds.
 
@@ -40,7 +40,7 @@ You need:
 - An Enterprise license.
 - An administrator account in Defguard.
 - Defguard Core and Defguard Gateway 2.3 alpha. An older Gateway does not send connections.
-- A Gateway on Linux, FreeBSD or macOS.
+- A Gateway on Linux or FreeBSD.
 - Firewall management on the Gateway. If you set `DEFGUARD_DISABLE_FW_MGMT` (see [Firewall implementation details](firewall/firewall-internals.md)), the Gateway sends no connections.
 
 The [firewall](firewall/) of the location does not have to be enabled. Without firewall rules, the Gateway still records the connections, and the **Firewall rule** column shows **No rule**.
@@ -110,7 +110,7 @@ The option has the same name in all configuration sources. See [Configuration](.
 | Environment variable | `DEFGUARD_CONNECTION_MONITOR=true` |
 | Configuration file   | `connection_monitor = true`        |
 
-On FreeBSD and macOS, the Gateway reads the firewall log from the `pflog0` interface, and creates the interface if it does not exist. If other software on the host uses `pflog0`, set a different interface with `pflog_ifname` (`DEFGUARD_PFLOG_IFNAME`, `--pflog-ifname`).
+On FreeBSD, the Gateway reads the firewall log from the `pflog0` interface, and creates the interface if it does not exist. If other software on the host uses `pflog0`, set a different interface with `pflog_ifname` (`DEFGUARD_PFLOG_IFNAME`, `--pflog-ifname`).
 
 ## Step 2: Open the connection log
 
@@ -122,24 +122,24 @@ The **Connection Log** table shows the newest connections first. The page loads 
 
 ## How to read the connection log
 
-<figure><img src="../.gitbook/assets/connection-monitoring-02-log.png" alt="Connection Log table with the Status (1), Device (2), Firewall rule (3) and Count (4) columns highlighted"><figcaption><p>The Connection Log table</p></figcaption></figure>
+<figure><img src="../.gitbook/assets/connection-monitoring-02-log.png" alt="Connection Log table"><figcaption><p>The Connection Log table</p></figcaption></figure>
 
-| Column                | What it shows                                                                                                                                                                                                          |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Timestamp**         | When the connection started. For a row with more than one connection, when the first one started.                                                                                                                      |
-| **Status** (1)        | **Allowed** or **Blocked**: the decision of the Gateway firewall.                                                                                                                                                      |
-| **Source**            | The address that opened the connection.                                                                                                                                                                                |
-| **Device** (2)        | The VPN device that had the address of the connection when Core stored it. **Unknown device** means that no device in the location had this address, for example because the device was deleted.                       |
-| **Direction**         | **Outbound**: a VPN device opened the connection. **Inbound**: a host in the network behind the Gateway opened a connection to a VPN device.                                                                           |
-| **Gateway**           | The Gateway that reported the connection. **Deleted Gateway #N** means that the Gateway with ID N was deleted.                                                                                                         |
-| **Protocol**          | **TCP**, **UDP**, **ICMP** or **ICMPv6**. Other protocols show their IANA protocol number.                                                                                                                             |
-| **Port**              | The destination port. Protocols without ports, such as ICMP, show a dash.                                                                                                                                              |
-| **Destination**       | The address that the connection went to.                                                                                                                                                                               |
-| **Firewall rule** (3) | The firewall rule that matched. **No rule** means that no rule matched, so the default policy of the location decided, or the location has no firewall. **Deleted rule #N** means that the rule with ID N was deleted. |
-| **Location**          | The location of the Gateway.                                                                                                                                                                                           |
-| **Incoming**          | The data that the VPN device received.                                                                                                                                                                                 |
-| **Outgoing**          | The data that the VPN device sent.                                                                                                                                                                                     |
-| **Count** (4)         | The number of connections in the row. See [Overview](connection-monitoring.md#overview).                                                                                                                               |
+| Column            | What it shows                                                                                                                                                                                                          |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Timestamp**     | When the connection started. For a row with more than one connection, when the first one started.                                                                                                                      |
+| **Status**        | **Allowed** or **Blocked**: the decision of the Gateway firewall.                                                                                                                                                      |
+| **Source**        | The address that opened the connection.                                                                                                                                                                                |
+| **Device**        | The VPN device that had the address of the connection when Core stored it. **Unknown device** means that no device in the location had this address, for example because the device was deleted.                       |
+| **Direction**     | **Outbound**: a VPN device opened the connection. **Inbound**: a host in the network behind the Gateway opened a connection to a VPN device.                                                                           |
+| **Gateway**       | The Gateway that reported the connection. **Deleted Gateway #N** means that the Gateway with ID N was deleted.                                                                                                         |
+| **Protocol**      | **TCP**, **UDP**, **ICMP** or **ICMPv6**. Other protocols show their IANA protocol number.                                                                                                                             |
+| **Port**          | The destination port. Protocols without ports, such as ICMP, show a dash.                                                                                                                                              |
+| **Destination**   | The address that the connection went to.                                                                                                                                                                               |
+| **Firewall rule** | The firewall rule that matched. **No rule** means that no rule matched, so the default policy of the location decided, or the location has no firewall. **Deleted rule #N** means that the rule with ID N was deleted. |
+| **Location**      | The location of the Gateway.                                                                                                                                                                                           |
+| **Incoming**      | The data that the VPN device received.                                                                                                                                                                                 |
+| **Outgoing**      | The data that the VPN device sent.                                                                                                                                                                                     |
+| **Count**         | The number of connections in the row. See [Overview](connection-monitoring.md#overview).                                                                                                                               |
 
 To sort the table, click the **Timestamp**, **Incoming**, **Outgoing** or **Count** column header.
 
@@ -231,7 +231,7 @@ The threshold applies also to VPN sessions and their statistics. **Stats purge f
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Connection Monitoring Unavailable**: "Upgrade to the Enterprise plan to monitor connections reported by your Gateways."                                                                          | The instance has no active Enterprise license.                                                                     | Add an Enterprise license in **Settings** → **License**.                                                                                                                                                                                                         |
 | The **Connection Log** is empty.                                                                                                                                                                   | Monitoring is off on the Gateways, the Gateways are older than 2.3, or firewall management is off on the Gateways. | Do [Step 1](connection-monitoring.md#step-1-turn-on-monitoring-on-the-gateway) on each Gateway. Make sure that `DEFGUARD_DISABLE_FW_MGMT` is not set.                                                                                                            |
-| The Gateway log shows `Failed to start connection monitoring: <error>`.                                                                                                                            | The Gateway cannot read the firewall log of the host.                                                              | Read the error. Make sure that the Gateway runs with the `NET_ADMIN` capability (Linux) or as root (FreeBSD and macOS).                                                                                                                                          |
+| The Gateway log shows `Failed to start connection monitoring: <error>`.                                                                                                                            | The Gateway cannot read the firewall log of the host.                                                              | Read the error. Make sure that the Gateway runs with the `NET_ADMIN` capability (Linux) or as root (FreeBSD).                                                                                                                                          |
 | The Gateway log shows `Failed to enable conntrack accounting in /proc/sys/net/netfilter/nf_conntrack_acct: <error>. Traffic counters will not be available.` **Incoming** and **Outgoing** show 0. | The Gateway cannot turn on conntrack accounting, for example because it runs in a container.                       | In Docker Compose, add the `sysctls` entry from [Step 1](connection-monitoring.md#gateway-in-docker-compose). On a host, run `sysctl -w net.netfilter.nf_conntrack_acct=1` as root, and add the setting to a file in `/etc/sysctl.d/` to keep it after a reboot. |
 | An allowed connection is not in the log.                                                                                                                                                           | The Gateway reports an allowed connection only after the connection ends. A connection that was open while the Gateway restarted is not reported. | Wait until the connection closes.                                                                                                                                                                                                                                |
 | **Unknown device** in the **Device** column.                                                                                                                                                       | No device in the location had the address of the connection when Core stored it.                                   | Check the address in the **Source** or **Destination** column. The device can be deleted, or the address can belong to a host that is not a VPN device.                                                                                                          |

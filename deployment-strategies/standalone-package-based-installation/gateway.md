@@ -127,10 +127,10 @@ syslog_socket = "/var/run/log"
 #core_disconnect_grace_period = 30
 
 # Optional: send the connections seen by the firewall to Defguard Core
-# (Linux, FreeBSD and macOS). Requires firewall management.
+# (Linux and FreeBSD). Requires firewall management.
 #connection_monitor = true
 
-# Optional: pflog interface for connection monitoring (FreeBSD and macOS)
+# Optional: pflog interface for connection monitoring (FreeBSD)
 #pflog_ifname = "pflog0"
 ```
 
