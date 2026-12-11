@@ -14,14 +14,14 @@ This feature requires an Enterprise plan. See the [pricing page](https://defguar
 
 Defguard 2.3 adds two ways to trust a device, not only its user:
 
-- **Device attestation** proves that the device has real security hardware. When a user adds a Defguard instance in the desktop client, the client creates a key inside the device's TPM 2.0 chip (Windows and Linux) or uses Apple App Attest (macOS). Defguard checks the hardware evidence and records the result for the device.
-- **Device verification** proves that the device belongs to the user. An administrator and the user compare a 6-digit code that the desktop client shows. If the codes match, the administrator marks the device as verified. If something is wrong, the administrator blocks the device.
+* **Device attestation** proves that the device has real security hardware. When a user adds a Defguard instance in the desktop client, the client creates a key inside the device's TPM 2.0 chip (Windows and Linux) or uses Apple App Attest (macOS). Defguard checks the hardware evidence and records the result for the device.
+* **Device verification** proves that the device belongs to the user. An administrator and the user compare a 6-digit code that the desktop client shows. If the codes match, the administrator marks the device as verified. If something is wrong, the administrator blocks the device.
 
 This page explains both features step by step for administrators. For the user side, send your users to [Verifying your device](../using-defguard-for-end-users/desktop-client/verifying-your-device.md).
 
-## How attestation works
+## Attestation during enrollment
 
-Attestation runs one time, when a user enrolls a new device in the desktop client. The user does not have to do anything.
+The desktop client attempts attestation automatically when a user enrolls a new device. If attestation succeeds, Defguard registers the device's identity key and marks the device as **Attested**.
 
 1. The user adds the instance in the desktop client with an enrollment token.
 2. The client registers the device's WireGuard key with Defguard.
@@ -31,6 +31,11 @@ Attestation runs one time, when a user enrolls a new device in the desktop clien
 6. Defguard checks the evidence and sets the **Attestation** status of the device.
 
 For a TPM, Defguard checks that the identity key is inside the same TPM as the Endorsement Key (EK). Then it checks that the EK certificate comes from a TPM manufacturer that Defguard trusts. For Apple App Attest, Defguard checks that Apple signed the evidence for the official Defguard app.
+
+This enrollment check is separate from the proof of possession required when connecting to a location that enforces attestation. At connection time, the client answers a fresh challenge to prove it can still use the registered key. It does not repeat enrollment attestation. See [Attestation in posture\
+checks](device-attestation-and-verification.md#step-5-attestation-in-posture-checks).
+
+
 
 ## Requirements
 
@@ -134,9 +139,9 @@ Device verification works on any user device. It does not require attestation. Y
 <figure><img src="../.gitbook/assets/device-verification-client-code.png" alt="Desktop client Device verification screen with the 6-digit code highlighted"><figcaption><p>The code the user sees in the desktop client</p></figcaption></figure>
 
 5. Compare the user's code with the code in your window (3).
-   - If the codes match, click **Mark as verified** (5).
-   - If you do not want to decide now, open **Actions** and click **Leave as unverified**.
-   - If you do not trust the device, open **Actions** and click **Block device**.
+   * If the codes match, click **Mark as verified** (5).
+   * If you do not want to decide now, open **Actions** and click **Leave as unverified**.
+   * If you do not trust the device, open **Actions** and click **Block device**.
 
 The desktop client gets your decision at once. For a verified device, the client shows a **Verified** badge next to the instance name (1) and the message **Device successfully verified** (2).
 
@@ -163,13 +168,18 @@ A blocked device cannot connect to any location. The desktop client shows a **Bl
 
 ## Step 5: Attestation in posture checks
 
-When you [create or edit a posture check](device-posture-verification.md), the **Device attestation** step (1) has these settings:
+When you [create or edit a posture check](device-posture-verification.md), use the **Device attestation** step to set the requirements for that policy. Assign the policy to the VPN locations where you want to enforce it.
 
-- **Desktop Device Attestation** (2): allow only desktop devices with an attested TPM or Apple Secure Enclave.
-- **Manual device verification** (3): also require a verified device. This option shows after you turn on attestation.
-- **Mobile Device Attestation**: the same for mobile devices. There is no mobile attestation in this alpha.
+* **Desktop Device Attestation** (2): require both an **Attested** status and fresh proof that the client can still use the key registered during enrollment.
+* **Manual device verification** (3): also require a verified device. This option appears after you turn on attestation.
+* **Mobile Device Attestation**: the same for mobile devices. Mobile clients do not support attestation in this alpha release.
 
 <figure><img src="../.gitbook/assets/device-attestation-posture-step.png" alt="Add posture check wizard, Device attestation step, with the attestation toggle highlighted"><figcaption><p>Device attestation step of the posture check wizard</p></figcaption></figure>
+
+#### What happens when a user connects to attestation-protected location
+
+* **Without MFA:** Core verifies the device proof before authorizing the VPN session and returning the WireGuard preshared key.
+* **With MFA:** Core verifies the device proof before starting the first MFA step. The VPN connects only after the user completes all required MFA steps.
 
 ## Activity log
 
@@ -190,17 +200,17 @@ Verification actions are recorded in the [activity log](activity-log/). Attestat
 
 Possible causes:
 
-- The device has no TPM 2.0, or the TPM is turned off in the firmware.
-- The device was enrolled with a client older than 2.3, with the `dg` command-line client, or by adding an instance that was already saved in the client.
-- The TPM has no EK certificate.
-- On Linux, the TPM owner or endorsement authorization is set, for example with `tpm2_changeauth`.
-- On macOS, the Mac runs an older macOS than 27.
+* The device has no TPM 2.0, or the TPM is turned off in the firmware.
+* The device was enrolled with a client older than 2.3, with the `dg` command-line client, or by adding an instance that was already saved in the client.
+* The TPM has no EK certificate.
+* On Linux, the TPM owner or endorsement authorization is set, for example with `tpm2_changeauth`.
+* On macOS, the Mac runs an older macOS than 27.
 
 To see why the client skipped attestation, set the client log level to **Debug** in **Settings** → **Logging threshold**, restart the client and enroll again. Look for these lines in the client log:
 
-- `Attested device <id> for local instance <id>`: attestation passed.
-- `Identity preparation skipped for device <id>, local instance <id>: <reason>`: the client could not use the hardware. The reason is, for example, `Unavailable` (no TPM) or `PermissionDenied`.
-- `Attestation for device <id>, local instance <id>, failed at stage <stage>`: attestation started but did not finish.
+* `Attested device <id> for local instance <id>`: attestation passed.
+* `Identity preparation skipped for device <id>, local instance <id>: <reason>`: the client could not use the hardware. The reason is, for example, `Unavailable` (no TPM) or `PermissionDenied`.
+* `Attestation for device <id>, local instance <id>, failed at stage <stage>`: attestation started but did not finish.
 
 On Windows and Linux, the TPM work runs in the Defguard background service. Its logs are in `/var/log/defguard-service/` on Linux and in `\Logs\defguard-service` on the system drive on Windows. See also [Sending support information](../support-1/sending-support-information/desktop-client.md).
 
