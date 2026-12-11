@@ -44,6 +44,7 @@ The following sections describe the supported deployment parameters for each Def
 * `--adopt-edge` / `DEFGUARD_ADOPT_EDGE`: Edge address used to launch the auto-adoption wizard.
 * `--rate-limit-per-second` / `DEFGUARD_RATELIMIT_PERSECOND`: Maximum number of requests per second per client IP before rate limiting kicks in. Set to `0` to disable rate limiting (default: `0`).
 * `--rate-limit-burst` / `DEFGUARD_RATELIMIT_BURST`: Maximum burst size for the rate limiter (token bucket capacity per client IP). Set to `0` to disable rate limiting (default: `0`).
+* `--mail-timezone` / `DEFGUARD_MAIL_TIMEZONE`: IANA time zone name (for example `Europe/Warsaw`) used for timestamps in notification e-mails (default: `UTC`).
 
 #### Deprecated Core deployment parameters
 
