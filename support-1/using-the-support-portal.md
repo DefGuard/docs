@@ -37,6 +37,38 @@ Only the **primary contact** (the first person to sign in) can invite or remove 
 
 The primary contact cannot be removed.
 
+### Working with several customer accounts
+
+One email address can have access to more than one customer account, for example when you are a support contact for several companies. You sign in once and choose the account you want to work in.
+
+#### Choose an account after signing in
+
+After you enter the sign-in code, the portal shows the **Choose an account** page with every account your email address has access to. For each account you see the customer name, your role (**Primary contact** or **Contact**), the support plan and the Customer ID.
+
+Click **Open** next to the account you want to work in.
+
+If only one of your accounts can be opened, the portal opens it directly and skips this page.
+
+An account that cannot be opened is greyed out and shows the reason, for example **No active support plan** or **Access removed**. Contact your account manager if you think the account should be available.
+
+#### Check which account is open
+
+The name of the open account is always shown in the header, under **Customer**, next to your support type. The tickets, contacts and support plan you see belong to that account only.
+
+#### Switch to another account
+
+1. Click your email address in the top right corner. On a phone, open the menu first.
+2. Click **Switch account**.
+3. Click **Open** next to the account you want.
+
+The portal confirms with "Switched to " and shows that account's tickets.
+
+**Switch account** appears only if your email address has access to more than one account.
+
+{% hint style="info" %}
+Your role is set separately for each account. You can be the primary contact of one account and a regular contact of another. The **Contacts** menu appears only in accounts where you are the primary contact.
+{% endhint %}
+
 ### Creating a ticket
 
 1. Click **New Ticket** in the top navigation.
@@ -59,6 +91,10 @@ The primary contact cannot be removed.
     For all other types, a title, severity, and description are required.
 4. Attach any files (screenshots, logs) using the **Choose files** button.
 5. Click **Submit**.
+
+{% hint style="info" %}
+If you have access to several customer accounts, check the customer name in the header before you click **Submit**. The ticket is created for the account that is currently open.
+{% endhint %}
 
 You will receive a confirmation email with your ticket number.
 
