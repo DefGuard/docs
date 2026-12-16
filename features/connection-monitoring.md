@@ -9,18 +9,18 @@ Connection monitoring is part of the Defguard 2.3 alpha pre-release. It can chan
 {% hint style="warning" %}
 **Availability**
 
-This feature requires an Enterprise plan. See the [pricing page](https://defguard.net/pricing/) for details. Without an Enterprise license, the **Connection Monitoring** page shows **Connection Monitoring Unavailable** in place of the log.
+This feature requires an Enterprise plan. See the [pricing page](https://defguard.net/pricing/) for details. Without an Enterprise license, you cannot turn on monitoring for a location, and the **Connection Monitoring** page shows **Connection Monitoring Unavailable** in place of the log.
 {% endhint %}
 
 Connection monitoring shows the network connections that go through your VPN Gateways. For each connection, you see which device opened it, where it went (address, port and protocol), and which [firewall rule](firewall/) allowed or blocked it. Use it to answer questions such as "Who connected to the database server today?" or "Why can this user not open the intranet?"
 
 ## Overview
 
-Each Gateway watches the traffic on its WireGuard interface with its firewall: nftables on Linux, Packet Filter (PF) on FreeBSD. At the end of each stats period (30 seconds by default), the Gateway sends the connections it saw to Defguard Core. Core finds the VPN device that has the address of each connection, and stores the connection. You see the connections on the **Connection Monitoring** page, in the **Connection Log** table.
+You turn on connection monitoring for each location. Each Gateway of that location then watches the traffic on its WireGuard interface with its firewall: nftables on Linux, Packet Filter (PF) on FreeBSD. At the end of each stats period (30 seconds by default), the Gateway sends the connections it saw to Defguard Core. Core finds the VPN device that has the address of each connection, and stores the connection. You see the connections on the **Connection Monitoring** page, in the **Connection Log** table.
 
 - A **blocked** connection is reported when the firewall drops its first packet.
-- An **allowed** connection is reported after it ends, together with the data it transferred. A long connection, for example an SSH session that stays open all day, shows in the log only after it closes. If the Gateway restarts while a connection is open, that connection is not reported.
-  - On Linux, a closed connection can show some time after it ends, because the kernel removes finished connections with a delay.
+- An **allowed** connection is reported after it ends, together with the data it transferred. A long connection, for example an SSH session that stays open all day, shows in the log only after it closes. If the Gateway restarts, or you turn off monitoring, while a connection is open, that connection is not reported.
+  - On Linux, a closed TCP connection usually shows 2 to 3 minutes after it ends, because the kernel removes finished connections with a delay.
   - On FreeBSD, the Gateway checks the open connections every 5 seconds. The data counts come from the last check, so the data of the last seconds of a connection is not counted.
 
 The Gateway merges similar connections from one stats period into one row. Similar connections have the same direction, status, protocol, source, destination, destination port and firewall rule. The **Count** column shows how many connections a row holds.
@@ -45,14 +45,30 @@ You need:
 
 The [firewall](firewall/) of the location does not have to be enabled. Without firewall rules, the Gateway still records the connections, and the **Firewall rule** column shows **No rule**.
 
-## Step 1: Turn on monitoring on the Gateway
+## Step 1: Turn on monitoring for a location
 
-Connection monitoring is off by default. In this alpha, you turn it on in the configuration of each Gateway, not in the Defguard web UI. Do these steps on each Gateway whose connections you want to see.
+Connection monitoring is off by default for all locations. Do these steps for each location whose connections you want to see. You can do them only for a location that already exists: the **Add Location** wizard does not show this setting.
+
+1. In the left menu, under **VPN**, click **Locations**.
+2. In the row of the location, click the **⋯** button.
+3. Click **Edit**.
+
+<figure><img src="../.gitbook/assets/connection-monitoring-10-location-edit.png" alt="Locations page with Locations in the menu (1), the row menu button (2) and Edit (3) highlighted"><figcaption><p>Open the settings of a location</p></figcaption></figure>
+
+4. Under **Connection Monitoring**, turn on **Enable Connection Monitoring**.
+5. Click **Save changes**.
+
+<figure><img src="../.gitbook/assets/connection-monitoring-11-location-switch.png" alt="Location settings with the Enable Connection Monitoring switch (4) and Save changes (5) highlighted"><figcaption><p>Turn on connection monitoring for the location</p></figcaption></figure>
+
+Defguard Core tells all Gateways of the location to start monitoring. You do not have to restart them.
+
+To stop monitoring, turn off **Enable Connection Monitoring** and click **Save changes**. The connections that are already in the log stay there until Defguard deletes them. See [Data retention](connection-monitoring.md#data-retention).
 
 ### Gateway in Docker Compose
 
-1. In the `docker-compose.yaml` file of the Gateway, add `DEFGUARD_CONNECTION_MONITOR: "true"` under `environment`.
-2. Add the `sysctls` entry that the example shows.
+If a Gateway runs in Docker Compose, do these steps so that the log shows how much data each connection transferred. Without them, the **Incoming** and **Outgoing** columns show 0.
+
+1. In the `docker-compose.yaml` file of the Gateway, add the `sysctls` entry that the example shows.
 
 ```yaml
 services:
@@ -69,46 +85,29 @@ services:
     environment:
       DEFGUARD_STATS_PERIOD: 10
       HEALTH_PORT: 55003
-      DEFGUARD_CONNECTION_MONITOR: "true"
 ```
 
-3. Start the Gateway again with the new configuration:
+2. Start the Gateway again with the new configuration:
 
 ```bash
 docker compose up -d
 ```
 
-The `sysctls` entry turns on byte counting in the kernel connection tracking (conntrack accounting). A Gateway that runs directly on the host turns it on by itself. A container cannot change this kernel setting, so you set it in the Compose file. Without it, the **Incoming** and **Outgoing** columns show 0.
+The `sysctls` entry turns on byte counting in the kernel connection tracking (conntrack accounting). A container cannot change this kernel setting, so you set it in the Compose file. A Gateway that runs directly on the host turns it on by itself.
 
-### Gateway from a package
+### Keep one Gateway out of monitoring
 
-1. In `/etc/defguard/gateway.toml`, add this line:
+You can set a Gateway to refuse monitoring, even when monitoring is on for its location. Use this for a host whose connections must not be recorded. Set one of these options in the configuration of the Gateway, and then restart the Gateway. See [Configuration](../deployment-strategies/configuration.md#gateway-deployment-parameters).
 
-```toml
-connection_monitor = true
-```
+| Source               | Setting                                    |
+| -------------------- | ------------------------------------------ |
+| Command line         | `--disable-connection-monitor`             |
+| Environment variable | `DEFGUARD_DISABLE_CONNECTION_MONITOR=true` |
+| Configuration file   | `disable_connection_monitor = true`        |
 
-2. Restart the Gateway. On Linux:
+The Defguard web UI does not show that a Gateway refuses monitoring. The Gateway writes a warning to its own log. See [Troubleshooting](connection-monitoring.md#troubleshooting).
 
-```bash
-systemctl restart defguard-gateway
-```
-
-On FreeBSD:
-
-```bash
-/usr/local/etc/rc.d/defguard-gateway restart
-```
-
-### Other ways to set the option
-
-The option has the same name in all configuration sources. See [Configuration](../deployment-strategies/configuration.md#gateway-deployment-parameters).
-
-| Source               | Setting                            |
-| -------------------- | ---------------------------------- |
-| Command line         | `--connection-monitor`             |
-| Environment variable | `DEFGUARD_CONNECTION_MONITOR=true` |
-| Configuration file   | `connection_monitor = true`        |
+### Firewall log interface on FreeBSD
 
 On FreeBSD, the Gateway reads the firewall log from the `pflog0` interface, and creates the interface if it does not exist. If other software on the host uses `pflog0`, set a different interface with `pflog_ifname` (`DEFGUARD_PFLOG_IFNAME`, `--pflog-ifname`).
 
@@ -205,35 +204,36 @@ While a filter or a time range is set, **Reset all filters** shows next to the *
 
 ## Data retention
 
-Defguard deletes old connections together with old VPN statistics. In this alpha, connection monitoring has no retention setting of its own. To change how long Defguard keeps connections:
+Defguard deletes old connections automatically. By default, it keeps connections for 30 days. This setting applies to all locations, and it is separate from the retention of VPN statistics. To change how long Defguard keeps connections:
 
 1. In the left menu, click **Settings**.
 2. On the **General** tab, click **Instance settings**.
 
 <figure><img src="../.gitbook/assets/connection-monitoring-08-settings.png" alt="Settings page, General tab, with Settings in the menu (1) and the Instance settings card (2) highlighted"><figcaption><p>Open Instance settings</p></figcaption></figure>
 
-3. Under **VPN stats retention**, in **Stats purge threshold**, select how long to keep the data: 1, 7, 14, 30 or 90 days. The default is 30 days.
+3. Under **Connection Monitoring**, in **Logs purge threshold**, select how long to keep connections: 1, 7, 14, 30 or 90 days.
 4. Click **Save changes**.
 
-<figure><img src="../.gitbook/assets/connection-monitoring-09-retention.png" alt="Instance settings with Stats purge threshold (3) and Save changes (4) highlighted"><figcaption><p>Set how long Defguard keeps connections</p></figcaption></figure>
+<figure><img src="../.gitbook/assets/connection-monitoring-09-retention.png" alt="Instance settings, Connection Monitoring section, with Logs purge threshold (3) and Save changes (4) highlighted"><figcaption><p>Set how long Defguard keeps connections</p></figcaption></figure>
 
-5. Restart Defguard Core.
+You do not have to restart Defguard Core. The new value applies the next time Defguard deletes old connections.
 
-{% hint style="warning" %}
-Defguard Core reads the **VPN stats retention** settings only when it starts. A new value has no effect until you restart Core.
-{% endhint %}
+**Logs purge frequency** sets how often Defguard deletes old connections, from every hour to every month. The default is 1 day. Defguard also deletes old connections each time Core starts.
 
-The threshold applies also to VPN sessions and their statistics. **Stats purge frequency** sets how often Defguard deletes old data. If you turn off **Stats purge**, Defguard keeps all connections, and the database grows all the time.
+If you turn off **Logs purge**, Defguard keeps all connections, and the database grows all the time.
 
 ## Troubleshooting
 
 | What you see                                                                                                                                                                                       | Cause                                                                                                              | Fix                                                                                                                                                                                                                                                              |
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Connection Monitoring Unavailable**: "Upgrade to the Enterprise plan to monitor connections reported by your Gateways."                                                                          | The instance has no active Enterprise license.                                                                     | Add an Enterprise license in **Settings** → **License**.                                                                                                                                                                                                         |
-| The **Connection Log** is empty.                                                                                                                                                                   | Monitoring is off on the Gateways, the Gateways are older than 2.3, or firewall management is off on the Gateways. | Do [Step 1](connection-monitoring.md#step-1-turn-on-monitoring-on-the-gateway) on each Gateway. Make sure that `DEFGUARD_DISABLE_FW_MGMT` is not set.                                                                                                            |
+| The **Enable Connection Monitoring** switch is locked. | The instance has no active Enterprise license. | Add an Enterprise license in **Settings** → **License**. |
+| The **Connection Log** is empty. | Monitoring is off for the location, the Gateways are older than 2.3, or the Gateways refuse monitoring. | Do [Step 1](connection-monitoring.md#step-1-turn-on-monitoring-for-a-location) for the location. Then look for the next two messages in the Gateway log. |
+| The Gateway log shows `Core requested connection monitoring, but it is disabled on this Gateway`. | The Gateway is set to [refuse monitoring](connection-monitoring.md#keep-one-gateway-out-of-monitoring). | Remove `DEFGUARD_DISABLE_CONNECTION_MONITOR` or `disable_connection_monitor` from the Gateway configuration, and restart the Gateway. |
+| The Gateway log shows `Core requested connection monitoring, but it needs firewall management, which is disabled on this Gateway`. | `DEFGUARD_DISABLE_FW_MGMT` is set on the Gateway. | Remove `DEFGUARD_DISABLE_FW_MGMT` from the Gateway configuration, and restart the Gateway. |
 | The Gateway log shows `Failed to start connection monitoring: <error>`.                                                                                                                            | The Gateway cannot read the firewall log of the host.                                                              | Read the error. Make sure that the Gateway runs with the `NET_ADMIN` capability (Linux) or as root (FreeBSD).                                                                                                                                          |
 | The Gateway log shows `Failed to enable conntrack accounting in /proc/sys/net/netfilter/nf_conntrack_acct: <error>. Traffic counters will not be available.` **Incoming** and **Outgoing** show 0. | The Gateway cannot turn on conntrack accounting, for example because it runs in a container.                       | In Docker Compose, add the `sysctls` entry from [Step 1](connection-monitoring.md#gateway-in-docker-compose). On a host, run `sysctl -w net.netfilter.nf_conntrack_acct=1` as root, and add the setting to a file in `/etc/sysctl.d/` to keep it after a reboot. |
-| An allowed connection is not in the log.                                                                                                                                                           | The Gateway reports an allowed connection only after the connection ends. A connection that was open while the Gateway restarted is not reported. | Wait until the connection closes.                                                                                                                                                                                                                                |
+| An allowed connection is not in the log.                                                                                                                                                           | The Gateway reports an allowed connection only after the connection ends. A connection that was open while the Gateway restarted is not reported. | Wait until the connection closes. On Linux, wait 3 more minutes.                                                                                                                                                                                                                                |
 | **Unknown device** in the **Device** column.                                                                                                                                                       | No device in the location had the address of the connection when Core stored it.                                   | Check the address in the **Source** or **Destination** column. The device can be deleted, or the address can belong to a host that is not a VPN device.                                                                                                          |
 | **No rule** in the **Firewall rule** column.                                                                                                                                                       | No firewall rule matched, so the default policy of the location decided. Or the location has no firewall.          | To control this traffic, add a [firewall rule](firewall/) for the destination.                                                                                                                                                                                   |
 | **Field is invalid** in the **Filter connections** window.                                                                                                                                         | The value in **Source**, **Destination** or **Port** has the wrong format.                                         | Use the formats from [Filter on more fields](connection-monitoring.md#filter-on-more-fields).                                                                                                                                                                    |

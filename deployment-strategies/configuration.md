@@ -113,7 +113,7 @@ To run multiple commands, create an appropriate shell script.
 * `--cert-dir` / `DEFGUARD_GATEWAY_CERT_DIR`: Directory where Gateway stores its certificate files.
 * `--adoption-timeout` / `DEFGUARD_ADOPTION_TIMEOUT`: Time limit for the auto-adoption process, in minutes.
 * `--clean-on-quit` / `DEFGUARD_CLEAN_ON_QUIT`: On quit, removes the network interface and the VPN configuration.
-* `--connection-monitor` / `DEFGUARD_CONNECTION_MONITOR`: Sends the connections that the Gateway firewall sees to Defguard Core, for [connection monitoring](../features/connection-monitoring.md). Linux and FreeBSD. Requires firewall management.
+* `--disable-connection-monitor` / `DEFGUARD_DISABLE_CONNECTION_MONITOR`: Refuses [connection monitoring](../features/connection-monitoring.md) on this Gateway, even when it is turned on for the location in the Defguard web UI.
 * `--pflog-ifname` / `DEFGUARD_PFLOG_IFNAME`: The pflog interface that connection monitoring reads on FreeBSD. Defaults to `pflog0`. The Gateway creates the interface if it does not exist.
 *   `--core-disconnect-grace-period` / `DEFGUARD_CORE_DISCONNECT_GRACE_PERIOD`: Seconds to wait after losing the connection to Defguard Core before tearing down the WireGuard interface. Defaults to 30. Set to 0 to tear down immediately.<br>
 
@@ -156,7 +156,7 @@ This includes:
 * license and enterprise-related settings
 * SMTP and email delivery configuration
 * webhook configuration
-* statistics retention and purge behaviour
+* statistics and connection log retention and purge behaviour
 * API tokens and integration-related settings
 * component adoption and setup workflows where managed through the UI
 
@@ -167,7 +167,7 @@ Settings page is accessible only for admin users. It can be accessed with a navi
 The page is split into tabs that group related settings:
 
 * General: contains the main instance-level administration pages.
-  * Instance settings: configures the Core URL, instance name, public Edge URL, authentication period, statistics retention and purge behaviour, and password reset timeouts.
+  * Instance settings: configures the Core URL, instance name, public Edge URL, authentication period, statistics and connection log retention and purge behaviour, and password reset timeouts.
   * Client behaviour: configures client-side permissions and policy controls, including device management, self-service client activation, and client traffic-routing policy.
 * Notifications: contains outbound notification settings.
   * SMTP: configures the mail server connection used by Defguard, including server address, port, credentials, sender address, and encryption mode.
