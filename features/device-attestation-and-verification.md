@@ -1,3 +1,7 @@
+---
+description: Allow only verified users on trusted devices.
+---
+
 # Device attestation and verification (alpha)
 
 {% hint style="danger" %}
@@ -12,30 +16,23 @@ Device attestation and device verification are part of the Defguard 2.3 alpha pr
 This feature requires an Enterprise plan. See the [pricing page](https://defguard.net/pricing/) for details. Without an Enterprise license, Defguard hides the attestation and verification columns, filters and actions.
 {% endhint %}
 
-Defguard 2.3 adds two ways to trust a device, not only its user:
+A successful sign-in tells you which user account is connecting, but it does not tell you whether the device meets your security requirements or whether the right person has access to it. With attestation and verification Defguard lets you check both.
 
-* **Device attestation** proves that the device has real security hardware. When a user adds a Defguard instance in the desktop client, the client creates a key inside the device's TPM 2.0 chip (Windows and Linux) or uses Apple App Attest (macOS). Defguard checks the hardware evidence and records the result for the device.
-* **Device verification** proves that the device belongs to the user. An administrator and the user compare a 6-digit code that the desktop client shows. If the codes match, the administrator marks the device as verified. If something is wrong, the administrator blocks the device.
+**Device attestation** uses [**TPM**](https://en.wikipedia.org/wiki/Trusted_Platform_Module) or [**Apple App Attest**](https://developer.apple.com/documentation/devicecheck/establishing-your-app-s-integrity) to verify the device’s hardware-backed identity during enrollment and confirm that the device can still use that identity when it connects.
+
+**Device verification** lets you confirm that the intended user has access to the device. Both the user and an administrator participate in the verification process.
+
+Both **attestation** and **verification** can be configured as a requirement in [device-posture-verification.md](device-posture-verification.md "mention").
 
 This page explains both features step by step for administrators. For the user side, send your users to [Verifying your device](../using-defguard-for-end-users/desktop-client/verifying-your-device.md).
 
 ## Attestation during enrollment
 
-The desktop client attempts attestation automatically when a user enrolls a new device. If attestation succeeds, Defguard registers the device's identity key and marks the device as **Attested**.
+When a user enrolls a new device in the Defguard desktop client, the client tries to attest it automatically. The user does not need to take any extra steps.
 
-1. The user adds the instance in the desktop client with an enrollment token.
-2. The client registers the device's WireGuard key with Defguard.
-3. The client creates a hardware-protected identity key: in the TPM on Windows and Linux, or with Apple App Attest on macOS.
-4. Defguard sends a one-time challenge. The challenge is bound to the enrollment token, the device and its WireGuard key.
-5. The client answers with evidence from the hardware.
-6. Defguard checks the evidence and sets the **Attestation** status of the device.
+If attestation succeeds, Defguard marks the device as Attested. You can check the result in Identity & Access → User Devices. If attestation fails or is unavailable, the device can still enroll, but it will not be able to connect to locations that require attestation.
 
-For a TPM, Defguard checks that the identity key is inside the same TPM as the Endorsement Key (EK). Then it checks that the EK certificate comes from a TPM manufacturer that Defguard trusts. For Apple App Attest, Defguard checks that Apple signed the evidence for the official Defguard app.
-
-This enrollment check is separate from the proof of possession required when connecting to a location that enforces attestation. At connection time, the client answers a fresh challenge to prove it can still use the registered key. It does not repeat enrollment attestation. See [Attestation in posture\
-checks](device-attestation-and-verification.md#step-5-attestation-in-posture-checks).
-
-
+Defguard also checks attestation when the device connects to a location that requires it. The user does not need to enroll again.
 
 ## Requirements
 
@@ -47,8 +44,6 @@ checks](device-attestation-and-verification.md#step-5-attestation-in-posture-che
 | Linux                                  | TPM 2.0 at `/dev/tpmrm0`. The owner and endorsement authorizations must be empty. The client package installs the required `tpm2-tss` libraries.                  |
 | macOS                                  | macOS 27 or newer. Startup security set to **Full Security**. The official, signed Defguard app. The Mac must be able to reach Apple's servers during enrollment. |
 | iOS and Android                        | Not supported in this alpha.                                                                                                                                      |
-
-TPM key types: Defguard accepts an RSA 2048 or ECC P-256 Endorsement Key.
 
 ## Step 1: Check the trusted TPM manufacturers (optional)
 
@@ -70,7 +65,7 @@ The list is read-only. In this alpha, you cannot add your own CA. If the TPM man
 
 ## Step 2: Enroll devices with the desktop client
 
-The desktop client tries attempts an attestation automatically every time a user enrolls a new device, no manual action is required.
+The desktop client attempts an attestation automatically every time a user enrolls a new device, no manual action is required.
 
 1. Give the user an enrollment token. See [Remote user enrollment](remote-user-enrollment/) and [Desktop client auto-provisioning](desktop-client-auto-provisioning/).
 2. The user adds the instance in the desktop client, as in [Instance configuration](../using-defguard-for-end-users/desktop-client/instance-configuration.md).
@@ -80,8 +75,6 @@ While the client attests the device, the **Add Instance** button shows a spinner
 {% hint style="info" %}
 Attestation runs only when a device is enrolled for the first time from the desktop app.
 {% endhint %}
-
-The challenge is valid only while the enrollment session is active. You set this time in **Enrollment** → **General** → **Enrollment session expires in**.
 
 ## Step 3: Check the attestation status
 
@@ -93,13 +86,13 @@ The challenge is valid only while the enrollment session is active. You set this
 
 The status can be one of these values:
 
-| Status                | Meaning                                                                                                                                                                                      |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Attested**          | The hardware evidence is valid. For a TPM, the EK certificate chains to a trusted CA.                                                                                                        |
-| **Unrecognized**      | The TPM evidence is valid, but the EK certificate does not chain to a CA in the [built-in list](device-attestation-and-verification.md#step-1-check-the-trusted-tpm-manufacturers-optional). |
-| **Failed**            | The device sent evidence, but the evidence is not valid.                                                                                                                                     |
-| **Not attested**      | The device has not completed attestation. This is the default for all devices. A TPM without an EK certificate also stays in this status.                                                    |
-| **Attested manually** | Reserved for a later release. No action in this alpha sets this status.                                                                                                                      |
+| Status                | Meaning                                                                                                                                                                                   |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Attested**          | The hardware evidence is valid. For a TPM, the certificate chains to a trusted CA.                                                                                                        |
+| **Unrecognized**      | The TPM evidence is valid, but the certificate does not chain to a CA in the [built-in list](device-attestation-and-verification.md#step-1-check-the-trusted-tpm-manufacturers-optional). |
+| **Failed**            | The device sent evidence, but the evidence is not valid.                                                                                                                                  |
+| **Not attested**      | The device has not completed attestation. This is the default for all devices. A TPM without an EK certificate also stays in this status.                                                 |
+| **Attested manually** | Reserved for a later release. No action in this alpha sets this status.                                                                                                                   |
 
 To show only devices with a specific status:
 
@@ -121,7 +114,7 @@ You cannot change the WireGuard key of an **Attested** device. The key is bound 
 
 ## Step 4: Verify device ownership
 
-Device verification works on any user device. It does not require attestation. You need the user to be available, for example on a call or in a chat.
+Device verification works on any user device. You need the user to be available, for example on a call or in a chat.
 
 ### Verify with a code
 
@@ -170,16 +163,11 @@ A blocked device cannot connect to any location. The desktop client shows a **Bl
 
 When you [create or edit a posture check](device-posture-verification.md), use the **Device attestation** step to set the requirements for that policy. Assign the policy to the VPN locations where you want to enforce it.
 
-* **Desktop Device Attestation** (2): require both an **Attested** status and fresh proof that the client can still use the key registered during enrollment.
+* **Desktop Device Attestation** (2): only attested devices are allowed. Attestation verification is performed before each connection.
 * **Manual device verification** (3): also require a verified device. This option appears after you turn on attestation.
 * **Mobile Device Attestation**: the same for mobile devices. Mobile clients do not support attestation in this alpha release.
 
 <figure><img src="../.gitbook/assets/device-attestation-posture-step.png" alt="Add posture check wizard, Device attestation step, with the attestation toggle highlighted"><figcaption><p>Device attestation step of the posture check wizard</p></figcaption></figure>
-
-#### What happens when a user connects to attestation-protected location
-
-* **Without MFA:** Core verifies the device proof before authorizing the VPN session and returning the WireGuard preshared key.
-* **With MFA:** Core verifies the device proof before starting the first MFA step. The VPN connects only after the user completes all required MFA steps.
 
 ## Activity log
 
