@@ -26,61 +26,36 @@ Both **attestation** and **verification** can be configured as a requirement in 
 
 This page explains both features step by step for administrators. For the user side, send your users to [Verifying your device](../using-defguard-for-end-users/desktop-client/verifying-your-device.md).
 
-## Attestation during enrollment
+**Device attestation**
 
-When a user enrolls a new device in the Defguard desktop client, the client tries to attest it automatically. The user does not need to take any extra steps.
+* Defguard checks the device’s security hardware when it enrolls.
+* If the check passes, Defguard marks the device as Attested.
+* Defguard checks attestation again when the device connects to a VPN location that requires it.
 
-If attestation succeeds, Defguard marks the device as Attested. You can check the result in Identity & Access → User Devices. If attestation fails or is unavailable, the device can still enroll, but it will not be able to connect to locations that require attestation.
+**User verification**
 
-Defguard also checks attestation when the device connects to a location that requires it. The user does not need to enroll again.
+* The user and an administrator each see a short code.
+* Matching codes help confirm that the intended user has access to the device.
+* The administrator can then mark the device as Verified.
 
-## Requirements
+## Attestation
 
-| Component                              | Requirement                                                                                                                                                       |
-| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Defguard Core, Edge and desktop client | 2.3 alpha. All three must be updated.                                                                                                                             |
-| License                                | Enterprise                                                                                                                                                        |
-| Windows                                | TPM 2.0.                                                                                                                                                          |
-| Linux                                  | TPM 2.0 at `/dev/tpmrm0`. The owner and endorsement authorizations must be empty. The client package installs the required `tpm2-tss` libraries.                  |
-| macOS                                  | macOS 27 or newer. Startup security set to **Full Security**. The official, signed Defguard app. The Mac must be able to reach Apple's servers during enrollment. |
-| iOS and Android                        | Not supported in this alpha.                                                                                                                                      |
-
-## Step 1: Check the trusted TPM manufacturers (optional)
-
-Defguard has a built-in list of certificate authorities (CAs) from TPM manufacturers. It uses this list to check the EK certificate of each TPM. The list includes CAs from AMD, Atmel, Google, Infineon, Intel, Microsoft, NSING, Nationz, Nuvoton, Qualcomm and STMicroelectronics. Apple's App Attest root CA is also built in, but it is not shown in the list.
-
-To see the list:
-
-1. In the left menu, click **Settings**.
-2. On the **General** tab, click **Device Attestation**.
-
-<figure><img src="../.gitbook/assets/device-attestation-settings-card.png" alt="Settings page, General tab, with the Device Attestation card highlighted"><figcaption><p>Open Settings, then Device Attestation</p></figcaption></figure>
-
-3. To find a CA, type a name, vendor, serial number or SHA-256 fingerprint in **Search**.
-4. To download a CA certificate as a `.pem` file, click the download icon in its row.
-
-<figure><img src="../.gitbook/assets/device-attestation-ca-list.png" alt="Device Attestation page with the search field and a download icon highlighted"><figcaption><p>Search the CA list and download a certificate</p></figcaption></figure>
-
-The list is read-only. In this alpha, you cannot add your own CA. If the TPM manufacturer of a device is not in the list, the device gets the status **Unrecognized**.
-
-## Step 2: Enroll devices with the desktop client
+### Step 1: Enroll the device with the desktop client
 
 The desktop client attempts an attestation automatically every time a user enrolls a new device, no manual action is required.
 
 1. Give the user an enrollment token. See [Remote user enrollment](remote-user-enrollment/) and [Desktop client auto-provisioning](desktop-client-auto-provisioning/).
 2. The user adds the instance in the desktop client, as in [Instance configuration](../using-defguard-for-end-users/desktop-client/instance-configuration.md).
 
-While the client attests the device, the **Add Instance** button shows a spinner. This can take up to 2 minutes.
-
 {% hint style="info" %}
 Attestation runs only when a device is enrolled for the first time from the desktop app.
 {% endhint %}
 
-## Step 3: Check the attestation status
+### Step 2: Check the attestation status
 
 1. In the left menu, under **Identity & Access**, click **User Devices**.
 2. Look at the **Attestation** column.
-3. The **Verification** column shows if the device is verified. See [Step 4](device-attestation-and-verification.md#step-4-verify-device-ownership).
+3. The **Verification** column shows if the device is verified. See [#verification](device-attestation-and-verification.md#verification "mention").
 
 <figure><img src="../.gitbook/assets/device-attestation-user-devices.png" alt="User Devices table with the Attestation and Verification columns highlighted"><figcaption><p>Attestation and Verification columns on the User Devices page</p></figcaption></figure>
 
@@ -112,7 +87,7 @@ To see the status of one device:
 You cannot change the WireGuard key of an **Attested** device. The key is bound to the hardware identity. If the key of any device changes, Defguard resets its verification to **Unverified**.
 {% endhint %}
 
-## Step 4: Verify device ownership
+## Verification
 
 Device verification works on any user device. You need the user to be available, for example on a call or in a chat.
 
@@ -127,7 +102,7 @@ Device verification works on any user device. You need the user to be available,
 
 <figure><img src="../.gitbook/assets/device-verification-admin-modal.png" alt="Verification window with the code (3) and the Mark as verified button (5) highlighted"><figcaption><p>Your code (3) and the Mark as verified button (5)</p></figcaption></figure>
 
-4. Ask the user to open **Instance settings** → **Verify** in their desktop client and to read their code to you. See [Verifying your device](../using-defguard-for-end-users/desktop-client/verifying-your-device.md).
+4. Ask the user to open **Instance settings** → **Verify** in their desktop client and to read their code to you. For user instructions see [Verifying your device](../using-defguard-for-end-users/desktop-client/verifying-your-device.md).
 
 <figure><img src="../.gitbook/assets/device-verification-client-code.png" alt="Desktop client Device verification screen with the 6-digit code highlighted"><figcaption><p>The code the user sees in the desktop client</p></figcaption></figure>
 
@@ -159,7 +134,7 @@ A blocked device cannot connect to any location. The desktop client shows a **Bl
 
 <figure><img src="../.gitbook/assets/device-verification-client-blocked.png" alt="Desktop client with the Blocked badge and a disabled Connect VPN button highlighted"><figcaption><p>A blocked device in the desktop client</p></figcaption></figure>
 
-## Step 5: Attestation in posture checks
+## Attestation in posture checks
 
 When you [create or edit a posture check](device-posture-verification.md), use the **Device attestation** step to set the requirements for that policy. Assign the policy to the VPN locations where you want to enforce it.
 
@@ -168,6 +143,24 @@ When you [create or edit a posture check](device-posture-verification.md), use t
 * **Mobile Device Attestation**: the same for mobile devices. Mobile clients do not support attestation in this alpha release.
 
 <figure><img src="../.gitbook/assets/device-attestation-posture-step.png" alt="Add posture check wizard, Device attestation step, with the attestation toggle highlighted"><figcaption><p>Device attestation step of the posture check wizard</p></figcaption></figure>
+
+## Trusted TPM manufacturers catalogue
+
+Defguard has a built-in list of certificate authorities (CAs) from TPM manufacturers. It uses this list to check the EK certificate of each TPM. The list includes CAs from AMD, Atmel, Google, Infineon, Intel, Microsoft, NSING, Nationz, Nuvoton, Qualcomm and STMicroelectronics. Apple's App Attest root CA is also built in, but it is not shown in the list.
+
+To see the list:
+
+1. In the left menu, click **Settings**.
+2. On the **General** tab, click **Device Attestation**.
+
+<figure><img src="../.gitbook/assets/device-attestation-settings-card.png" alt="Settings page, General tab, with the Device Attestation card highlighted"><figcaption><p>Open Settings, then Device Attestation</p></figcaption></figure>
+
+3. To find a CA, type a name, vendor, serial number or SHA-256 fingerprint in **Search**.
+4. To download a CA certificate as a `.pem` file, click the download icon in its row.
+
+<figure><img src="../.gitbook/assets/device-attestation-ca-list.png" alt="Device Attestation page with the search field and a download icon highlighted"><figcaption><p>Search the CA list and download a certificate</p></figcaption></figure>
+
+The list is read-only. In this alpha, you cannot add your own CA. If the TPM manufacturer of a device is not in the list, the device gets the status **Unrecognized**.
 
 ## Activity log
 
@@ -181,6 +174,17 @@ Verification actions are recorded in the [activity log](activity-log/). Attestat
 | Device verification revoked   | The verification of a device was revoked.                                |
 | Device blocked                | A device was blocked.                                                    |
 | Device enabled                | A blocked device was enabled.                                            |
+
+## Requirements
+
+| Component                              | Requirement                                                                                                                                                       |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Defguard Core, Edge and desktop client | 2.3 alpha. All three must be updated.                                                                                                                             |
+| License                                | Enterprise                                                                                                                                                        |
+| Windows                                | TPM 2.0.                                                                                                                                                          |
+| Linux                                  | TPM 2.0 at `/dev/tpmrm0`. The owner and endorsement authorizations must be empty. The client package installs the required `tpm2-tss` libraries.                  |
+| macOS                                  | macOS 27 or newer. Startup security set to **Full Security**. The official, signed Defguard app. The Mac must be able to reach Apple's servers during enrollment. |
+| iOS and Android                        | Not supported in this alpha.                                                                                                                                      |
 
 ## Troubleshooting
 
