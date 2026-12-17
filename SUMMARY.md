@@ -218,6 +218,7 @@
 ## Compliance
 
 * [Defguard Compliance](compliance/defguard-compliance.md)
+* [Defguard and post-quantum safety: where we stand](compliance/defguard-and-post-quantum-safety-where-we-stand.md)
 
 ## In depth
 
