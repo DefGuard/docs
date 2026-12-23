@@ -6,6 +6,10 @@ on: pull_request_target
 permissions:
   contents: read
 
+concurrency:
+  group: commit-signatures-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   verify:
     name: verify-commit-signatures
@@ -15,11 +19,14 @@ jobs:
       - name: Verify signatures
         env:
           POLICY_REPO: Defguard/commit-policy
+          # Commits already on these branches are not checked again. List ONLY branches
+          # that a ruleset protects from direct pushes. The default branch is always included.
+          TRUSTED_BRANCHES: main dev stable/*
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-          BASE: ${{ github.event.pull_request.base.ref }}
           AUTHOR: ${{ github.event.pull_request.user.login }}
           ASSOCIATION: ${{ github.event.pull_request.author_association }}
           SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
@@ -43,11 +50,44 @@ jobs:
           git init --quiet --bare "$work/repo"
           cd "$work/repo"
           git remote add origin "https://github.com/$REPO.git"
-          git fetch --quiet --no-tags --filter=tree:0 origin "refs/heads/$BASE"
-          base=$(git rev-parse FETCH_HEAD)
+          git fetch --quiet --no-tags --filter=tree:0 origin "+refs/heads/*:refs/remotes/origin/*"
           git fetch --quiet --no-tags --filter=tree:0 origin "refs/pull/$PR/head"
           [[ $(git rev-parse FETCH_HEAD) == "$HEAD" ]] || die "the PR changed during the check"
-          commits=$(git rev-list --reverse "$base..$HEAD")
+
+          # Compare with trusted branches, not with the PR's base: a check result belongs
+          # to the commit, so a PR into an unprotected branch must not hide anything.
+          base=$(git rev-parse --verify "refs/remotes/origin/$DEFAULT_BRANCH^{commit}")
+          trusted=$base
+          set -f
+          for pattern in $TRUSTED_BRANCHES; do
+            found=$(git for-each-ref --format='%(objectname)' "refs/remotes/origin/$pattern")
+            trusted="$trusted $found"
+          done
+          # shellcheck disable=SC2086
+          commits=$(git rev-list --reverse "$HEAD" --not $trusted)
+          set +f
+          count=$(wc -w <<<"$commits")
+          [[ $count -le 250 ]] || die "too many commits to check: $count (limit 250)"
+
+          # Limit API calls, so that a hostile PR cannot use up the repository's hourly quota.
+          calls=0
+          spend() {
+            calls=$((calls + 1))
+            [[ $calls -le 100 ]] || die "too many API calls needed for this PR"
+          }
+
+          # Fetch data for all commits at once.
+          fields='[.sha, .commit.verification.verified, .author.login // "-", .committer.login // "-"] | join(" ")'
+          : > "$work/commits"
+          if [[ $count -gt 0 ]]; then
+            for page in 1 2 3; do
+              spend
+              gh api "repos/$REPO/compare/$base...$HEAD?per_page=100&page=$page" \
+                --jq ".commits[] | $fields" > "$work/page" || die "cannot fetch commit data"
+              cat "$work/page" >> "$work/commits"
+              [[ $(wc -l < "$work/page") -eq 100 ]] || break
+            done
+          fi
 
           # Does the account have write access to the repository? 404 = no access.
           # Any other API error aborts the check.
@@ -57,19 +97,22 @@ jobs:
             [[ -n $login && $login != *'[bot]' ]] || return 1
             [[ $login =~ ^[A-Za-z0-9_-]+$ ]] || die "unexpected login format"
             if [[ -z ${cache[$login]:-} ]]; then
+              spend
               if ! perm=$(gh api "repos/$REPO/collaborators/$login/permission" \
                 --jq .permission 2>"$work/err"); then
                 grep -q 'HTTP 404' "$work/err" || die "cannot check account permissions"
                 perm=none
               fi
+              [[ $perm =~ ^(admin|write|read|none)$ ]] || die "unexpected permission value"
               cache[$login]=$perm
             fi
             [[ ${cache[$login]} == admin || ${cache[$login]} == write ]]
           }
 
-          # 3. Strict mode: a branch in this repository or a PR from an organization member.
+          # 3. Strict mode: a visible organization member, or anyone with write access,
+          # including outside collaborators. Pushing a branch here requires write access.
           strict=false
-          if [[ $SAME_REPO == true || $ASSOCIATION =~ ^(OWNER|MEMBER|COLLABORATOR)$ ]] \
+          if [[ $SAME_REPO == true || $ASSOCIATION =~ ^(OWNER|MEMBER)$ ]] \
             || is_member "$AUTHOR"; then
             strict=true
           fi
@@ -83,10 +126,13 @@ jobs:
           # 4. Check every commit.
           failed=0
           for c in $commits; do
-            info=$(gh api "repos/$REPO/commits/$c" \
-              --jq '[.commit.verification.verified, .author.login // "-", .committer.login // "-"] | join(" ")') \
-              || die "cannot fetch commit data"
-            read -r verified author committer <<<"$info"
+            info=$(awk -v c="$c" '$1 == c { print; exit }' "$work/commits")
+            if [[ -z $info ]]; then
+              spend
+              info=$(gh api "repos/$REPO/commits/$c" --jq "$fields") || die "cannot fetch commit data"
+            fi
+            read -r sha verified author committer <<<"$info"
+            [[ $sha == "$c" ]] || die "unexpected commit data"
             [[ $author != - ]] || author=
             [[ $committer != - ]] || committer=
 
@@ -99,10 +145,16 @@ jobs:
 
             # A GPG signature does not contain the public key. Fetch it from the committer's account.
             # The source need not be trusted: the fingerprint on the allowlist decides trust.
-            if [[ $committer =~ ^[A-Za-z0-9_-]+$ && ! -e $work/key-$committer ]]; then
-              curl -fsS --max-time 20 "https://github.com/$committer.gpg" -o "$work/key-$committer" \
-                || : > "$work/key-$committer"
-              gpg --batch --quiet --import "$work/key-$committer" 2>/dev/null || true
+            key="$work/key-$committer"
+            if git cat-file commit "$c" | grep '^gpgsig -----BEGIN PGP' >/dev/null \
+              && [[ $committer =~ ^[A-Za-z0-9_-]+$ && ! -e $key ]]; then
+              curl -fsS --proto =https --max-time 20 --max-filesize 1000000 \
+                --retry 4 --retry-all-errors --retry-max-time 60 \
+                "https://github.com/$committer.gpg" -o "$key" \
+                || die "cannot download the GPG keys of $committer from GitHub; this is not a signature problem, re-run the job"
+              imported=$(gpg --batch --status-fd 1 --import "$key" 2>/dev/null \
+                | awk '$2 == "IMPORT_RES" { print $3 }') || true
+              [[ ${imported:-0} -gt 0 ]] || : > "$key.failed"
             fi
 
             status=$(git_v show -s --format='%G?' "$c" 2>/dev/null)
@@ -110,8 +162,14 @@ jobs:
 
             if [[ $status == N ]]; then
               reason="not signed"
+            elif [[ $status == E && -z $committer ]]; then
+              reason="committer email is not linked to a GitHub account, so the key cannot be found"
+            elif [[ $status == E && -e $key.failed ]]; then
+              reason="no usable GPG key on the GitHub account $committer (none uploaded, or import failed)"
+            elif [[ $status == E ]]; then
+              reason="signing key not found on the GitHub account $committer"
             elif [[ $status != G && $status != U ]]; then
-              reason="invalid, expired or unknown key (status $status)"
+              reason="invalid signature, or expired or revoked key (status $status)"
             elif [[ -z $fpr ]] || ! awk -v f="$fpr" \
               '{ sub(/#.*/, "") } $1 == f { ok = 1 } END { exit !ok }' "$list"; then
               reason="key is not on the allowlist: ${fpr:-none}"
