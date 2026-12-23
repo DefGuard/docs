@@ -21,7 +21,7 @@ jobs:
           POLICY_REPO: Defguard/commit-policy
           # Commits already on these branches are not checked again. List ONLY branches
           # that a ruleset protects from direct pushes. The default branch is always included.
-          TRUSTED_BRANCHES: main dev stable/*
+          TRUSTED_BRANCHES: docs v*
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
