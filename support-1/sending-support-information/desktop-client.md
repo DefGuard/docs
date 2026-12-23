@@ -42,6 +42,10 @@ Before submitting the logs, after you have changed the logging to debug, please 
 
 <figure><img src="../../.gitbook/assets/debug-option-selected.png" alt=""><figcaption></figcaption></figure>
 
+{% hint style="warning" %}
+Quit the app completely after step 4 for the changes to apply.
+{% endhint %}
+
 5. Click on the filter on the right.
 
 <figure><img src="../../.gitbook/assets/all-option-menu-marked.png" alt=""><figcaption></figcaption></figure>
