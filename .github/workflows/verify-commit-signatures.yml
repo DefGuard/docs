@@ -1,0 +1,129 @@
+name: Commit signature policy
+
+# Code from the PR is never checked out or run. The workflow uses no secrets.
+on: pull_request_target
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: verify-commit-signatures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Verify signatures
+        env:
+          POLICY_REPO: Defguard/commit-policy
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          BASE: ${{ github.event.pull_request.base.ref }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          ASSOCIATION: ${{ github.event.pull_request.author_association }}
+          SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+        run: |
+          set -euo pipefail
+          export LC_ALL=C GIT_NO_REPLACE_OBJECTS=1 GIT_TERMINAL_PROMPT=0
+          die() { echo "ERROR: $*" >&2; exit 1; }
+
+          work=$(mktemp -d)
+          export GNUPGHOME="$work/gnupg"
+          mkdir -m 700 "$GNUPGHOME"
+
+          # 1. Fetch the public allowlist.
+          git clone --quiet --depth 1 "https://github.com/$POLICY_REPO.git" "$work/policy"
+          list="$work/policy/allowed-fingerprints.txt"
+          [[ -f $list ]] || die "allowed-fingerprints.txt not found"
+
+          # 2. Fetch commits only, without file contents.
+          # Authenticate with this repo's read-only token, needed for private repositories.
+          gh auth setup-git
+          git init --quiet --bare "$work/repo"
+          cd "$work/repo"
+          git remote add origin "https://github.com/$REPO.git"
+          git fetch --quiet --no-tags --filter=tree:0 origin "refs/heads/$BASE"
+          base=$(git rev-parse FETCH_HEAD)
+          git fetch --quiet --no-tags --filter=tree:0 origin "refs/pull/$PR/head"
+          [[ $(git rev-parse FETCH_HEAD) == "$HEAD" ]] || die "the PR changed during the check"
+          commits=$(git rev-list --reverse "$base..$HEAD")
+
+          # Does the account have write access to the repository? 404 = no access.
+          # Any other API error aborts the check.
+          declare -A cache=()
+          is_member() {
+            local login=$1 perm
+            [[ -n $login && $login != *'[bot]' ]] || return 1
+            [[ $login =~ ^[A-Za-z0-9_-]+$ ]] || die "unexpected login format"
+            if [[ -z ${cache[$login]:-} ]]; then
+              if ! perm=$(gh api "repos/$REPO/collaborators/$login/permission" \
+                --jq .permission 2>"$work/err"); then
+                grep -q 'HTTP 404' "$work/err" || die "cannot check account permissions"
+                perm=none
+              fi
+              cache[$login]=$perm
+            fi
+            [[ ${cache[$login]} == admin || ${cache[$login]} == write ]]
+          }
+
+          # 3. Strict mode: a branch in this repository or a PR from an organization member.
+          strict=false
+          if [[ $SAME_REPO == true || $ASSOCIATION =~ ^(OWNER|MEMBER|COLLABORATOR)$ ]] \
+            || is_member "$AUTHOR"; then
+            strict=true
+          fi
+          echo "Signatures required for all commits: $strict"
+
+          git_v() {
+            git -c gpg.program=gpg -c gpg.ssh.program=ssh-keygen \
+              -c gpg.ssh.allowedSignersFile=/dev/null -c gpg.minTrustLevel=undefined "$@"
+          }
+
+          # 4. Check every commit.
+          failed=0
+          for c in $commits; do
+            info=$(gh api "repos/$REPO/commits/$c" \
+              --jq '[.commit.verification.verified, .author.login // "-", .committer.login // "-"] | join(" ")') \
+              || die "cannot fetch commit data"
+            read -r verified author committer <<<"$info"
+            [[ $author != - ]] || author=
+            [[ $committer != - ]] || committer=
+
+            # In an outside PR a signature is required only when the commit claims
+            # to come from someone with write access.
+            if [[ $strict == false ]] && ! is_member "$author" && ! is_member "$committer"; then
+              echo "SKIP ${c:0:12}  outside commit"
+              continue
+            fi
+
+            # A GPG signature does not contain the public key. Fetch it from the committer's account.
+            # The source need not be trusted: the fingerprint on the allowlist decides trust.
+            if [[ $committer =~ ^[A-Za-z0-9_-]+$ && ! -e $work/key-$committer ]]; then
+              curl -fsS --max-time 20 "https://github.com/$committer.gpg" -o "$work/key-$committer" \
+                || : > "$work/key-$committer"
+              gpg --batch --quiet --import "$work/key-$committer" 2>/dev/null || true
+            fi
+
+            status=$(git_v show -s --format='%G?' "$c" 2>/dev/null)
+            fpr=$(git_v show -s --format='%GF' "$c" 2>/dev/null)
+
+            if [[ $status == N ]]; then
+              reason="not signed"
+            elif [[ $status != G && $status != U ]]; then
+              reason="invalid, expired or unknown key (status $status)"
+            elif [[ -z $fpr ]] || ! awk -v f="$fpr" \
+              '{ sub(/#.*/, "") } $1 == f { ok = 1 } END { exit !ok }' "$list"; then
+              reason="key is not on the allowlist: ${fpr:-none}"
+            elif [[ $verified != true ]]; then
+              reason="GitHub does not confirm that the key belongs to the committer"
+            else
+              echo "OK   ${c:0:12}  $fpr"
+              continue
+            fi
+            echo "FAIL ${c:0:12}  $reason"
+            failed=$((failed + 1))
+          done
+
+          [[ $failed -eq 0 ]] || die "rejected commits: $failed"
+          echo "All commits comply with the policy."
